@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>UTown API Test</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+        }
+
+        .container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+            gap: 20px;
+        }
+
+        .card {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+
+        .card h3 {
+            margin-top: 0;
+            color: #007bff;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 10px;
+            margin: 6px 0;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            box-sizing: border-box;
+        }
+
+        button {
+            padding: 10px 14px;
+            margin: 4px 2px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            background: #007bff;
+            color: white;
+        }
+
+        button:hover {
+            opacity: 0.9;
+        }
+
+        button.success {
+            background: #28a745;
+        }
+
+        button.danger {
+            background: #dc3545;
+        }
+
+        pre {
+            background: #f8f9fa;
+            border: 1px solid #ddd;
+            padding: 12px;
+            border-radius: 5px;
+            overflow-x: auto;
+            font-size: 12px;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+
+        .token-display {
+            background: #e8f4f8;
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+            font-family: monospace;
+            font-size: 12px;
+            word-break: break-all;
+        }
+    </style>
+</head>
+<body>
+
+<h1>🚀 UTown API Test</h1>
+
+<div class="container">
+
+    <!-- Health -->
+    <div class="card">
+        <h3>🩺 Server Health</h3>
+        <button onclick="testHealth()">Check Health</button>
+        <pre id="healthResult">Click button to test...</pre>
+    </div>
+
+    <!-- Authentication -->
+    <div class="card">
+        <h3>🔐 Authentication</h3>
+
+        <input type="email" id="email" value="test@example.com" placeholder="Email">
+        <input type="password" id="password" value="123456" placeholder="Password">
+
+        <select id="role">
+            <option value="CUSTOMER">CUSTOMER</option>
+            <option value="RESTAURANT_OWNER">RESTAURANT_OWNER</option>
+            <option value="ADMIN">ADMIN</option>
+        </select>
+
+        <button class="success" onclick="register()">Register</button>
+        <button onclick="login()">Login</button>
+
+        <div id="tokenDisplay" class="token-display" style="display:none;"></div>
+
+        <pre id="authResult">Click button to test...</pre>
+    </div>
+
+    <!-- Restaurants -->
+    <div class="card">
+        <h3>🍽 Restaurants</h3>
+
+        <button onclick="getAllRestaurants()">Get All Restaurants</button>
+
+        <input type="number" id="restaurantId" value="1" placeholder="Restaurant ID">
+        <button onclick="getRestaurantById()">Get Restaurant By ID</button>
+
+        <button class="success" onclick="createRestaurant()">
+            Create Restaurant (Restaurant Admin)
+        </button>
+
+        <pre id="restaurantResult">Click button to test...</pre>
+    </div>
+
+    <!-- Orders -->
+    <div class="card">
+        <h3>📦 Orders</h3>
+
+        <button onclick="getMyOrders()">Get My Orders</button>
+
+        <input type="number" id="orderRestaurantId" value="1" placeholder="Restaurant ID">
+        <button class="success" onclick="createOrder()">Create Order</button>
+
+        <input type="number" id="orderId" value="1" placeholder="Order ID">
+
+        <select id="orderStatus">
+            <option value="PENDING">PENDING</option>
+            <option value="CONFIRMED">CONFIRMED</option>
+            <option value="PREPARING">PREPARING</option>
+            <option value="OUT_FOR_DELIVERY">OUT_FOR_DELIVERY</option>
+            <option value="DELIVERED">DELIVERED</option>
+            <option value="CANCELLED">CANCELLED</option>
+        </select>
+
+        <button onclick="updateOrderStatus()">Update Order Status</button>
+        <button class="danger" onclick="cancelOrder()">Cancel Order</button>
+
+        <pre id="orderResult">Click button to test...</pre>
+    </div>
+</div>
+
+<script>
+    const BASE_URL = 'http://localhost:8080/api';
+    let currentToken = localStorage.getItem('utown_test_token') || '';
+
+    // Show token if already saved
+    if (currentToken) {
+        showToken(currentToken);
+    }
+
+    function showToken(token) {
+        const tokenDisplay = document.getElementById('tokenDisplay');
+        tokenDisplay.style.display = 'block';
+        tokenDisplay.textContent =
+            'JWT Token Saved:\n' + token.substring(0, 100) + '...';
+    }
+
+    async function apiCall(endpoint, method = 'GET', body = null) {
+        const options = {
+            method,
+            headers: {
+                'Content-Type': 'application/json'
+            }
+        };
+
+        if (currentToken) {
+            options.headers['Authorization'] = `Bearer ${currentToken}`;
+        }
+
+        if (body) {
+            options.body = JSON.stringify(body);
+        }
+
+        try {
+            const response = await fetch(BASE_URL + endpoint, options);
+
+            const text = await response.text();
+
+            let data;
+            try {
+                data = text ? JSON.parse(text) : {};
+            } catch {
+                data = { rawResponse: text };
+            }
+
+            return {
+                ok: response.ok,
+                status: response.status,
+                data
+            };
+        } catch (error) {
+            return {
+                ok: false,
+                status: 500,
+                error: error.message
+            };
+        }
+    }
+
+    function displayResult(elementId, result) {
+        const element = document.getElementById(elementId);
+
+        if (result.error) {
+            element.textContent =
+                `ERROR\nStatus: ${result.status}\n\n${result.error}`;
+        } else {
+            element.textContent =
+                `Status: ${result.status}\n\n` +
+                JSON.stringify(result.data, null, 2);
+        }
+    }
+
+    // Health
+    async function testHealth() {
+        try {
+            const response = await fetch(`${BASE_URL}/health`);
+            const data = await response.json();
+
+            document.getElementById('healthResult').textContent =
+                'Server is running!\n\n' +
+                JSON.stringify(data, null, 2);
+        } catch (error) {
+            document.getElementById('healthResult').textContent =
+                'Cannot connect to backend.\n\n' +
+                error.message;
+        }
+    }
+
+    // Authentication
+    async function register() {
+        const result = await apiCall('/auth/register', 'POST', {
+            email: document.getElementById('email').value,
+            password: document.getElementById('password').value,
+            role: document.getElementById('role').value
+        });
+
+        displayResult('authResult', result);
+    }
+
+    async function login() {
+        const result = await apiCall('/auth/login', 'POST', {
+            email: document.getElementById('email').value,
+            password: document.getElementById('password').value
+        });
+
+        displayResult('authResult', result);
+
+        const token =
+            result.data?.token ||
+            result.data?.jwt ||
+            result.data?.accessToken;
+
+        if (result.ok && token) {
+            currentToken = token;
+            localStorage.setItem('utown_test_token', token);
+            showToken(token);
+        }
+    }
+
+    // Restaurants
+    async function getAllRestaurants() {
+        const result = await apiCall('/restaurants');
+        displayResult('restaurantResult', result);
+    }
+
+    async function getRestaurantById() {
+        const id = document.getElementById('restaurantId').value;
+        const result = await apiCall(`/restaurants/${id}`);
+        displayResult('restaurantResult', result);
+    }
+
+    async function createRestaurant() {
+        const result = await apiCall('/restaurants', 'POST', {
+            name: 'Test Restaurant ' + Date.now(),
+            description: 'Created from API test page',
+            addressLine1: '123 Test Street',
+            city: 'Seoul',
+            cuisineType: 'Korean',
+            deliveryFee: 15.00
+        });
+
+        displayResult('restaurantResult', result);
+    }
+
+    // Orders
+    async function getMyOrders() {
+        const result = await apiCall('/orders/my-orders');
+        displayResult('orderResult', result);
+    }
+
+    async function createOrder() {
+        const restaurantId =
+            document.getElementById('orderRestaurantId').value;
+
+        const result = await apiCall(
+            `/orders?restaurantId=${restaurantId}`,
+            'POST',
+            {
+                totalAmount: 50.00,
+                deliveryAddress: '123 Customer Address',
+                items: []
+            }
+        );
+
+        displayResult('orderResult', result);
+    }
+
+    async function updateOrderStatus() {
+        const orderId = document.getElementById('orderId').value;
+        const status = document.getElementById('orderStatus').value;
+
+        const result = await apiCall(
+            `/orders/${orderId}/status`,
+            'PATCH',
+            { status }
+        );
+
+        displayResult('orderResult', result);
+    }
+
+    async function cancelOrder() {
+        const orderId = document.getElementById('orderId').value;
+
+        const result = await apiCall(
+            `/orders/${orderId}/cancel`,
+            'PATCH'
+        );
+
+        displayResult('orderResult', result);
+    }
+
+    // Run health check automatically
+    testHealth();
+</script>
+
+</body>
+</html>
